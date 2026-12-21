@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The did:evrc Method v1.0 (Draft)</title>
+  <script src="https://www.w3.org/Tools/respec/respec-w3c" class="remove" defer></script>
+  <script class="remove">
+    var respecConfig = {
+      specStatus: "unofficial",
+      subtitle: "Draft",
+      shortName: "did-evrc",
+      publishDate: "2026-12-21",
+      editors: [
+        {
+          name: "Manil Jayswal",
+          company: "ViitorCloud Technologies",
+          companyURL: "https://viitorcloud.com/"
+        },
+        {
+          name: "EveryCRED Engineering",
+          company: "ViitorCloud Technologies",
+          companyURL: "https://viitorcloud.com/",
+          url: "https://everycred.com/"
+        }
+      ],
+      github: "EveryCRED/did-evrc-spec",
+      latestVersion: "https://everycred.github.io/did-evrc-spec/",
+      edDraftURI: null,
+      xref: ["did-core"]
+    };
+  </script>
+</head>
+<body>
+
+<section id="abstract">
+  <p>
+    EveryCRED is a platform for issuing, holding and verifying
+    W3C Verifiable Credentials. This specification defines the
+    <code>did:evrc</code> DID method, which identifies the three kinds of
+    party that take part in an EveryCRED credential: the organisation that
+    issues it, the person who holds it, and the subject it describes.
+  </p>
+  <p>
+    A <code>did:evrc</code> DID is created and hosted by the EveryCRED
+    platform. Its DID document is served over HTTPS by EveryCRED and can be
+    resolved through the DIF Universal Resolver.
+  </p>
+</section>
+
+<section id="sotd">
+  <p>
+    This is a draft of version 1.0 of the specification, maintained by the
+    EveryCRED team. It describes the method as deployed today, but its
+    contents may change before a stable version is published. Questions
+    and change requests are welcome as
+    <a href="https://github.com/EveryCRED/did-evrc-spec/issues">GitHub issues</a>.
+    This document is licensed under the
+    <a href="https://www.apache.org/licenses/LICENSE-2.0">Apache License 2.0</a>.
+  </p>
+</section>
+
+<section class="informative">
+  <h2>Introduction</h2>
+  <p>
+    Every credential issued on EveryCRED names an issuer and, usually, a
+    holder and a subject. Each of them needs a stable identifier that a
+    verifier can look up to find out who they are and which key signed the
+    credential. <code>did:evrc</code> gives each party such an identifier
+    and makes its DID document available to any verifier.
+  </p>
+  <p>
+    The method is <em>platform-hosted</em>: the EveryCRED platform generates
+    every DID, stores the records its DID documents are built from, and is
+    the only party that can change them. This trades the independence of a
+    ledger-based method for simple, fast resolution. Readers should keep
+    this trust model in mind; <a href="#security-considerations"></a>
+    discusses what it means for verifiers.
+  </p>
+
+  <section>
+    <h3>Roles</h3>
+    <dl>
+      <dt>Issuer</dt>
+      <dd>
+        An organisation with an issuer profile on EveryCRED. It issues
+        credentials and is identified by an issuer DID.
+      </dd>
+      <dt>Holder</dt>
+      <dd>
+        A person who receives credentials, usually into the EveryCRED
+        wallet. Identified by a holder DID.
+      </dd>
+      <dt>Subject</dt>
+      <dd>
+        The entity a credential is about, when it is managed on EveryCRED
+        separately from the holder. Identified by a subject DID.
+      </dd>
+    </dl>
+  </section>
+</section>
+
+<section id="conformance">
+  <p>
+    A conforming <code>did:evrc</code> DID is a string that matches the
+    syntax in <a href="#method-syntax"></a>. A conforming resolver follows
+    the steps in <a href="#read"></a> and returns a result shaped as
+    described in <a href="#did-documents"></a>.
+  </p>
+</section>
+
+<section>
+  <h2>Terminology</h2>
+  <p>
+    This document uses the terms DID, DID document, DID controller and
+    verifiable data registry as defined in [[DID-CORE]], and DID
+    resolution as defined in [[DID-RESOLUTION]].
+  </p>
+  <dl>
+    <dt><dfn>EveryCRED platform</dfn></dt>
+    <dd>
+      The EveryCRED services that create <code>did:evrc</code> DIDs, store
+      the records behind them and serve their DID documents.
+    </dd>
+    <dt><dfn>Network label</dfn></dt>
+    <dd>
+      The part of an issuer DID that names the blockchain network the
+      issuer is configured to use for its credentials.
+    </dd>
+  </dl>
+</section>
+
+<section>
+  <h2>Method Name</h2>
+  <p>
+    The method name is <code>evrc</code>. A DID that uses this method MUST
+    begin with the prefix <code>did:evrc:</code>, in lowercase.
+  </p>
+</section>
+
+<section>
+  <h2>Verifiable Data Registry</h2>
+  <p>
+    The verifiable data registry for <code>did:evrc</code> is the
+    <a>EveryCRED platform</a> database. DID documents are built from
+    platform records at the time of each request and served over HTTPS.
+    No ledger is read during resolution.
+  </p>
+  <p>
+    The <a>network label</a> in an issuer DID records which network the
+    issuer uses when it issues credentials. It is part of the identifier
+    only; it does not change where or how the DID is resolved.
+  </p>
+</section>
+
+<section id="method-syntax">
+  <h2>Method Syntax</h2>
+  <p>
+    The method-specific identifier starts with the role of the party,
+    followed by a version 4 UUID [[RFC9562]]. Issuer DIDs also carry a
+    <a>network label</a> before the UUID. The grammar below uses ABNF
+    [[RFC5234]].
+  </p>
+  <pre class="abnf">
+evrc-did         = "did:evrc:" evrc-specific-id
+evrc-specific-id = issuer-id / holder-id / subject-id
+
+issuer-id        = "issuer:" network-label ":" uuid
+holder-id        = "holder:" uuid
+subject-id       = "subject:" uuid
+
+network-label    = 1*( %x61-7A / DIGIT / "_" )   ; lowercase letters, digits, "_"
+
+uuid             = 8hex "-" 4hex "-" 4hex "-" 4hex "-" 12hex
+hex              = DIGIT / %x61-66                ; lowercase a-f
+  </pre>
+  <p>
+    The whole method-specific identifier MUST NOT be longer than 500
+    characters. The UUID MUST be generated as a random (version 4) UUID.
+  </p>
+
+  <section>
+    <h3>Network labels</h3>
+    <p>
+      The platform currently assigns these network labels to new issuers:
+    </p>
+    <table class="simple">
+      <thead>
+        <tr><th>Network label</th><th>Network</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>polygon_mainnet</code></td><td>Polygon PoS mainnet</td></tr>
+        <tr><td><code>polygon_amoy</code></td><td>Polygon Amoy testnet</td></tr>
+        <tr><td><code>ethereum_mainnet</code></td><td>Ethereum mainnet</td></tr>
+        <tr><td><code>ethereum_sepolia</code></td><td>Ethereum Sepolia testnet</td></tr>
+        <tr><td><code>evrc_chain</code></td><td>EveryCRED chain</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Issuer DIDs created before these labels existed use the shorter
+      labels <code>polygon</code> and <code>ethereum</code>. They remain
+      valid and resolvable. Resolvers MUST NOT reject a DID because its
+      network label is not in this table: the list can grow without a new
+      version of this specification.
+    </p>
+  </section>
+
+  <section>
+    <h3>Examples</h3>
+    <pre class="example" title="Issuer DID">
+did:evrc:issuer:polygon:62eeb90e-eee4-4d31-8927-1075e82b2a74
+    </pre>
+    <pre class="example" title="Holder DID">
+did:evrc:holder:6c8ab8b9-daec-4e65-91de-5ac5019f69f2
+    </pre>
+    <pre class="example" title="Subject DID">
+did:evrc:subject:3ab77e12-5c1d-4f7a-9e2b-0d4c8a61f5e9
+    </pre>
+  </section>
+
+  <section class="informative">
+    <h3>Identifiers outside this method</h3>
+    <p>
+      The platform also uses <code>did:evrc:</code>-prefixed strings
+      internally, for example for credential checkpoints and subject
+      registries. They are not DIDs under this specification, have no DID
+      document and are not resolvable.
+    </p>
+  </section>
+</section>
+
+<section id="did-documents">
+  <h2>DID Documents</h2>
+  <p>
+    The resolver returns a DID resolution result [[DID-RESOLUTION]] with
+    three members: <code>didDocument</code>,
+    <code>didResolutionMetadata</code> and
+    <code>didDocumentMetadata</code>.
+  </p>
+
+  <section>
+    <h3>Properties</h3>
+    <table class="simple">
+      <thead>
+        <tr><th>Property</th><th>Value</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>@context</code></td>
+          <td>
+            <code>https://www.w3.org/ns/did/v1</code> and
+            <code>https://w3id.org/security/suites/ed25519-2020/v1</code>
+          </td>
+        </tr>
+        <tr><td><code>id</code></td><td>The DID itself.</td></tr>
+        <tr>
+          <td><code>verificationMethod</code></td>
+          <td>
+            One <code>Ed25519VerificationKey2020</code> method with the
+            fragment <code>#ed25519_verification_key</code>. Its public key
+            is the EveryCRED platform signing key; see
+            <a href="#key-custody"></a>.
+          </td>
+        </tr>
+        <tr>
+          <td><code>authentication</code></td>
+          <td>A reference to that verification method.</td>
+        </tr>
+        <tr>
+          <td><code>service</code></td>
+          <td>
+            Zero, one or two entries: <code>#service-1</code> points to the
+            party's profile document, with type <code>IssuerProfile</code>,
+            <code>HolderProfile</code> or <code>SubjectProfile</code>;
+            <code>#service-2</code>, type <code>QRCode</code>, points to an
+            image of the DID as a QR code.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section>
+    <h3>Example</h3>
+    <pre class="example json" title="Resolution result for an issuer DID">
+{
+  "@context": "https://w3id.org/did-resolution/v1",
+  "didDocument": {
+    "@context": [
+      "https://www.w3.org/ns/did/v1",
+      "https://w3id.org/security/suites/ed25519-2020/v1"
+    ],
+    "id": "did:evrc:issuer:polygon:62eeb90e-eee4-4d31-8927-1075e82b2a74",
+    "verificationMethod": [
+      {
+        "id": "did:evrc:issuer:polygon:62eeb90e-eee4-4d31-8927-1075e82b2a74#ed25519_verification_key",
+        "type": "Ed25519VerificationKey2020",
+        "controller": "did:evrc:issuer:polygon:62eeb90e-eee4-4d31-8927-1075e82b2a74",
+        "publicKeyMultibase": "z6Mk...example"
+      }
+    ],
+    "authentication": [
+      "did:evrc:issuer:polygon:62eeb90e-eee4-4d31-8927-1075e82b2a74#ed25519_verification_key"
+    ],
+    "service": [
+      {
+        "id": "#service-1",
+        "type": "IssuerProfile",
+        "serviceEndpoint": "https://files.example.com/issuer/profile.json"
+      },
+      {
+        "id": "#service-2",
+        "type": "QRCode",
+        "serviceEndpoint": "https://files.example.com/issuer/qrcode.png"
+      }
+    ]
+  },
+  "didResolutionMetadata": {
+    "contentType": "application/did+ld+json",
+    "did": {
+      "didString": "did:evrc:issuer:polygon:62eeb90e-eee4-4d31-8927-1075e82b2a74",
+      "methodSpecificId": "issuer:polygon:62eeb90e-eee4-4d31-8927-1075e82b2a74",
+      "method": "evrc"
+    }
+  },
+  "didDocumentMetadata": {}
+}
+    </pre>
+    <div class="note">
+      Version 1.0 documents also include a <code>created</code> timestamp
+      inside <code>didDocument</code>. [[DID-CORE]] places this value in
+      <code>didDocumentMetadata</code>; a later version will move it there.
+      Consumers SHOULD ignore unknown members of the DID document.
+    </div>
+  </section>
+</section>
+
+<section>
+  <h2>Operations</h2>
+  <p>
+    All operations except Read are carried out by the
+    <a>EveryCRED platform</a> on behalf of an authenticated EveryCRED
+    account. There is no public API for creating, updating or deactivating
+    a DID directly.
+  </p>
+
+  <section id="create">
+    <h3>Create</h3>
+    <p>The platform creates a DID when the party it identifies is created:</p>
+    <ul>
+      <li>
+        <strong>Issuer.</strong> When an organisation creates an issuer
+        profile, the platform takes the network the organisation selected,
+        generates a random UUID and stores
+        <code>did:evrc:issuer:&lt;network-label&gt;:&lt;uuid&gt;</code> on the
+        profile.
+      </li>
+      <li>
+        <strong>Holder.</strong> When a credential is issued to a recipient
+        who does not yet have a holder record, or when a person registers in
+        the EveryCRED wallet, the platform generates
+        <code>did:evrc:holder:&lt;uuid&gt;</code>. A recipient who already
+        has a holder record keeps the existing DID.
+      </li>
+      <li>
+        <strong>Subject.</strong> When a subject is created in EveryCRED,
+        the platform generates <code>did:evrc:subject:&lt;uuid&gt;</code>.
+      </li>
+    </ul>
+    <p>
+      Because the platform generates the UUID, no one can choose or reserve
+      a particular DID, and two parties cannot be given the same DID.
+    </p>
+  </section>
+
+  <section id="read">
+    <h3>Read (Resolve)</h3>
+    <p>To resolve a <code>did:evrc</code> DID, a resolver:</p>
+    <ol>
+      <li>
+        Checks the DID against <a href="#method-syntax"></a>. If it does not
+        match, returns the error <code>invalidDid</code>.
+      </li>
+      <li>
+        Sends an HTTPS <code>GET</code> request to the EveryCRED resolution
+        endpoint, with the DID as the last path segment:
+        <code>https://evrc-driver.everycred.com/{did}</code>.
+      </li>
+      <li>
+        On HTTP 200, returns the response body, which is the resolution
+        result described in <a href="#did-documents"></a>.
+      </li>
+      <li>
+        On HTTP 404, returns the error <code>notFound</code>. On any other
+        status, a network error or a timeout, returns
+        <code>internalError</code>.
+      </li>
+    </ol>
+    <p>
+      The DIF Universal Resolver supports <code>did:evrc</code> through the
+      driver image <code>viitorcloud/uni-resolver-driver-did-evrc</code>,
+      which performs these steps.
+    </p>
+    <pre class="example" title="Resolving through a Universal Resolver">
+curl https://dev.uniresolver.io/1.0/identifiers/did:evrc:issuer:polygon:62eeb90e-eee4-4d31-8927-1075e82b2a74
+    </pre>
+  </section>
+
+  <section id="update">
+    <h3>Update</h3>
+    <p>
+      A DID never changes once created. What can change is the content of
+      its DID document:
+    </p>
+    <ul>
+      <li>
+        <strong>Service endpoints</strong> change when the party's profile
+        document or QR code is regenerated, for example after an issuer
+        edits its profile. The change is made through the authenticated
+        EveryCRED account that manages the profile.
+      </li>
+      <li>
+        <strong>The verification method</strong> changes only when
+        EveryCRED rotates its platform signing key. A rotation updates every
+        <code>did:evrc</code> DID document at once.
+      </li>
+    </ul>
+    <p>
+      Version 1.0 keeps no history of earlier DID document versions. The
+      <code>versionId</code> and <code>versionTime</code> DID parameters are
+      not supported.
+    </p>
+  </section>
+
+  <section id="deactivate">
+    <h3>Deactivate</h3>
+    <ul>
+      <li>
+        <strong>Issuer.</strong> An issuer profile can be deleted only if it
+        has not issued any credentials. After deletion, resolution returns
+        <code>notFound</code>. An issuer that has issued credentials stays
+        resolvable, so that those credentials can still be verified.
+      </li>
+      <li>
+        <strong>Holder.</strong> When a holder record is deleted, resolution
+        returns <code>notFound</code>.
+      </li>
+    </ul>
+    <p>
+      Version 1.0 does not return the <code>deactivated</code> metadata
+      property. A verifier cannot tell a deleted DID from one that never
+      existed.
+    </p>
+  </section>
+</section>
+
+<section id="security-considerations">
+  <h2>Security Considerations</h2>
+
+  <section id="key-custody">
+    <h3>Key custody and the platform trust model</h3>
+    <p>
+      In version 1.0, every <code>did:evrc</code> DID document lists the
+      same verification key, and the matching private key is held by the
+      EveryCRED platform. Issuers, holders and subjects do not hold their
+      own keys for their DID. A signature that verifies against a
+      <code>did:evrc</code> verification method therefore proves that the
+      EveryCRED platform produced it, not that the party named by the DID
+      did.
+    </p>
+    <p>
+      A verifier that relies on <code>did:evrc</code> is trusting EveryCRED
+      to sign only on behalf of the correct party. Verifiers that need proof
+      of control by the party itself should not rely on this method alone.
+    </p>
+  </section>
+
+  <section>
+    <h3>Key compromise</h3>
+    <p>
+      Because one key serves every DID, a compromise of the platform signing
+      key affects every <code>did:evrc</code> DID at once. If the key is
+      compromised, EveryCRED rotates it, which replaces the verification method in every DID document (see
+      <a href="#update"></a>). Credentials signed with the old key will no
+      longer verify against the current DID document.
+    </p>
+  </section>
+
+  <section>
+    <h3>Integrity of resolution</h3>
+    <p>
+      DID documents are not anchored on a ledger and carry no proof of their
+      own. Their integrity depends on the HTTPS connection to the EveryCRED
+      resolution endpoint and on the security of the platform itself. An
+      attacker who could change platform records, or impersonate the
+      endpoint, could serve a false DID document. Resolvers MUST use HTTPS
+      and MUST validate the server certificate.
+    </p>
+  </section>
+
+  <section>
+    <h3>Identifier guessing</h3>
+    <p>
+      DIDs end in a random version 4 UUID, which has 122 random bits. This
+      makes guessing or enumerating valid DIDs impractical. The DID is still
+      a public identifier, not a secret, and must not be used as one.
+    </p>
+  </section>
+
+  <section>
+    <h3>Availability</h3>
+    <p>
+      Resolution depends on the EveryCRED resolution endpoint being
+      available. If it is unreachable, no <code>did:evrc</code> DID can be
+      resolved, and verifiers cannot check new presentations.
+    </p>
+  </section>
+</section>
+
+<section id="privacy-considerations">
+  <h2>Privacy Considerations</h2>
+
+  <section>
+    <h3>No personal data in the identifier</h3>
+    <p>
+      A <code>did:evrc</code> DID contains only a role, a network label for
+      issuers, and a random UUID. It never contains a name, email address or
+      other personal data, so the DID string alone reveals nothing about the
+      person or organisation behind it.
+    </p>
+  </section>
+
+  <section>
+    <h3>Correlation</h3>
+    <p>
+      A holder keeps the same DID for every credential they receive on
+      EveryCRED. Anyone who sees two credentials or presentations carrying
+      the same holder DID can link them to the same person. Holders who do
+      not want their credentials to be linked should share them selectively,
+      and should be aware that the holder DID is visible in each credential.
+    </p>
+  </section>
+
+  <section>
+    <h3>Public profile documents</h3>
+    <p>
+      The <code>service</code> entries point to profile documents and QR
+      code images that anyone who resolves the DID can retrieve. Issuer
+      profiles are meant to be public and contain organisation details.
+      Holder and subject profile documents are also retrievable, so the
+      platform must keep personal data out of them beyond what the holder
+      has agreed to publish.
+    </p>
+  </section>
+
+  <section>
+    <h3>Resolution requests</h3>
+    <p>
+      Every resolution request reaches the EveryCRED platform. EveryCRED can
+      therefore see which DIDs are resolved, when, and from which network
+      address, and could learn when a credential is being verified.
+      How long these logs are kept is governed by the EveryCRED privacy
+      policy.
+    </p>
+  </section>
+
+  <section>
+    <h3>Deletion</h3>
+    <p>
+      When a holder record is deleted, its DID stops resolving. Copies of credentials that
+      already contain the DID, held by others, are outside the platform's
+      control.
+    </p>
+  </section>
+</section>
+
+<section class="informative">
+  <h2>Reference Implementations</h2>
+  <ul>
+    <li>
+      Universal Resolver driver:
+      <a href="https://github.com/EveryCRED/uni-resolver-driver-did-evrc">EveryCRED/uni-resolver-driver-did-evrc</a>
+      (Apache 2.0)
+    </li>
+    <li>
+      Docker image:
+      <a href="https://hub.docker.com/r/viitorcloud/uni-resolver-driver-did-evrc">viitorcloud/uni-resolver-driver-did-evrc</a>
+    </li>
+    <li>
+      Universal Resolver configuration:
+      <a href="https://github.com/decentralized-identity/universal-resolver">decentralized-identity/universal-resolver</a>
+    </li>
+  </ul>
+</section>
+
+</body>
+</html>
